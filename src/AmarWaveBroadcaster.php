@@ -24,7 +24,13 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
  */
 class AmarWaveBroadcaster extends Broadcaster
 {
-    public function __construct(private readonly AmarWaveClient $client) {}
+    /** @var AmarWaveClient */
+    private $client;
+
+    public function __construct(AmarWaveClient $client)
+    {
+        $this->client = $client;
+    }
 
     // -------------------------------------------------------------------------
     // Broadcaster contract
@@ -33,36 +39,45 @@ class AmarWaveBroadcaster extends Broadcaster
     /**
      * Authenticate an incoming channel subscription request.
      *
+     * @return mixed
+     *
      * @throws AccessDeniedHttpException
      */
-    public function auth($request): mixed
+    public function auth($request)
+    {
+        $channelName = (string) $request->input('channel_name', '');
+        $normalised  = $this->normaliseChannelName($channelName);
+
+        // Private and presence channels are for signed-in users only.
+        if ($normalised !== $channelName && ! $this->channelUser($request, $normalised)) {
+            throw new AccessDeniedHttpException();
+        }
+
+        // Runs the rule in routes/channels.php, then validAuthenticationResponse().
+        return $this->verifyUserCanAccessChannel($request, $normalised);
+    }
+
+    /**
+     * Sign the channel once the rule in routes/channels.php has allowed it.
+     *
+     * @param  mixed $result  What the rule returned: true, or the member's details.
+     * @return array
+     */
+    public function validAuthenticationResponse($request, $result)
     {
         $channelName = (string) $request->input('channel_name', '');
         $socketId    = (string) $request->input('socket_id', '');
 
-        $normalised  = $this->normaliseChannelName($channelName);
-        $channelAuth = $this->verifyUserCanAccessChannel($request, $normalised);
+        if (strpos($channelName, 'presence-') === 0) {
+            $user = $this->channelUser($request, $this->normaliseChannelName($channelName));
 
-        if (str_starts_with($channelName, 'presence-')) {
-            $user = $request->user();
-
-            $channelData = [
-                'user_id'   => (string) ($user?->getAuthIdentifier() ?? ''),
-                'user_info' => is_array($channelAuth) ? $channelAuth : [],
-            ];
-
-            return $this->client->authenticatePresence($socketId, $channelName, $channelData);
+            return $this->client->authenticatePresence($socketId, $channelName, [
+                'user_id'   => $user ? (string) $user->getAuthIdentifier() : '',
+                'user_info' => is_array($result) ? $result : [],
+            ]);
         }
 
         return ['auth' => $this->client->authenticate($socketId, $channelName)];
-    }
-
-    /**
-     * Return the valid authentication response to the client.
-     */
-    public function validAuthenticationResponse($request, $result): mixed
-    {
-        return response()->json($result);
     }
 
     /**
@@ -95,10 +110,22 @@ class AmarWaveBroadcaster extends Broadcaster
     // Helpers
     // -------------------------------------------------------------------------
 
+    /**
+     * The signed-in user, using the channel's own guards where Laravel has them.
+     *
+     * @return mixed
+     */
+    private function channelUser($request, string $channel)
+    {
+        return method_exists($this, 'retrieveUser')
+            ? $this->retrieveUser($request, $channel)
+            : $request->user();
+    }
+
     private function normaliseChannelName(string $channel): string
     {
         foreach (['private-encrypted-', 'private-', 'presence-'] as $prefix) {
-            if (str_starts_with($channel, $prefix)) {
+            if (strpos($channel, $prefix) === 0) {
                 return substr($channel, strlen($prefix));
             }
         }

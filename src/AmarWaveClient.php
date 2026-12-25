@@ -12,10 +12,20 @@ namespace AmarWave\Laravel;
  */
 class AmarWaveClient
 {
-    private readonly string $resolvedBaseUrl;
+    /** @var string */
+    private $appKey;
+
+    /** @var string */
+    private $appSecret;
+
+    /** @var int */
+    private $timeout;
+
+    /** @var string */
+    private $resolvedBaseUrl;
 
     /** @var array<string, string> */
-    private static array $clusterApis = [
+    private static $clusterApis = [
         'default' => 'https://amarwave.com',
         'local'   => 'http://localhost:8000',
         'eu'      => 'https://amarwave.com',
@@ -25,11 +35,14 @@ class AmarWaveClient
     ];
 
     public function __construct(
-        private readonly string $appKey,
-        private readonly string $appSecret,
-        private readonly string $cluster = 'default',
-        private readonly int $timeout = 10,
+        string $appKey,
+        string $appSecret,
+        string $cluster = 'default',
+        int $timeout = 10
     ) {
+        $this->appKey          = $appKey;
+        $this->appSecret       = $appSecret;
+        $this->timeout         = $timeout;
         $this->resolvedBaseUrl = self::$clusterApis[$cluster] ?? 'https://amarwave.com';
     }
 
@@ -45,15 +58,15 @@ class AmarWaveClient
      *
      * @throws AmarWaveException
      */
-    public function trigger(string $channel, string $event, mixed $data = null): array
+    public function trigger(string $channel, string $event, $data = null): array
     {
-        $body = json_encode([
+        $body = $this->encode([
             'app_key'    => $this->appKey,
             'app_secret' => $this->appSecret,
             'channel'    => $channel,
             'name'       => $event,
             'data'       => $data,
-        ], JSON_THROW_ON_ERROR);
+        ]);
 
         return $this->post('/api/v1/trigger', $body);
     }
@@ -76,11 +89,11 @@ class AmarWaveClient
             ];
         }, $events);
 
-        $body = json_encode([
+        $body = $this->encode([
             'app_key'    => $this->appKey,
             'app_secret' => $this->appSecret,
             'events'     => $batch,
-        ], JSON_THROW_ON_ERROR);
+        ]);
 
         return $this->post('/api/v1/trigger/batch', $body);
     }
@@ -111,13 +124,28 @@ class AmarWaveClient
      */
     public function authenticatePresence(string $socketId, string $channel, array $channelData): array
     {
-        $channelDataJson = json_encode($channelData, JSON_THROW_ON_ERROR);
+        $channelDataJson = $this->encode($channelData);
         $signature       = hash_hmac('sha256', "{$socketId}:{$channel}:{$channelDataJson}", $this->appSecret);
 
         return [
             'auth'         => "{$this->appKey}:{$signature}",
             'channel_data' => $channelDataJson,
         ];
+    }
+
+    /**
+     * Encode to JSON. PHP 7.3+ throws \JsonException on failure; PHP 7.2 has no
+     * such option, so a failure there throws AmarWaveException.
+     */
+    private function encode(array $value): string
+    {
+        $json = json_encode($value, defined('JSON_THROW_ON_ERROR') ? constant('JSON_THROW_ON_ERROR') : 0);
+
+        if ($json === false) {
+            throw new AmarWaveException('Could not encode the data as JSON: ' . json_last_error_msg());
+        }
+
+        return $json;
     }
 
     // -------------------------------------------------------------------------
@@ -142,7 +170,7 @@ class AmarWaveClient
             ],
         ];
 
-        if (str_starts_with($url, 'https')) {
+        if (strpos($url, 'https') === 0) {
             $opts[CURLOPT_SSL_VERIFYPEER] = true;
         }
 
@@ -162,7 +190,7 @@ class AmarWaveClient
             throw new AmarWaveException(
                 "AmarWave API returned HTTP {$statusCode}",
                 $statusCode,
-                (string) $response,
+                (string) $response
             );
         }
 

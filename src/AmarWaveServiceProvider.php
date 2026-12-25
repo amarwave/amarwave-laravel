@@ -31,10 +31,10 @@ class AmarWaveServiceProvider extends ServiceProvider
             $cfg = $app['config']->get('amarwave', []);
 
             return new AmarWaveClient(
-                appKey:    (string) ($cfg['app_key']    ?? ''),
-                appSecret: (string) ($cfg['app_secret'] ?? ''),
-                cluster:   (string) ($cfg['cluster']    ?? 'default'),
-                timeout:   (int)    ($cfg['timeout']    ?? 10),
+                (string) ($cfg['app_key']    ?? ''),
+                (string) ($cfg['app_secret'] ?? ''),
+                (string) ($cfg['cluster']    ?? 'default'),
+                (int)    ($cfg['timeout']    ?? 10)
             );
         });
 

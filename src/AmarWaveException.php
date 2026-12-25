@@ -8,12 +8,18 @@ use RuntimeException;
 
 class AmarWaveException extends RuntimeException
 {
-    public function __construct(
-        string $message,
-        private readonly int $statusCode = 0,
-        private readonly string $responseBody = '',
-    ) {
+    /** @var int */
+    private $statusCode;
+
+    /** @var string */
+    private $responseBody;
+
+    public function __construct(string $message, int $statusCode = 0, string $responseBody = '')
+    {
         parent::__construct($message);
+
+        $this->statusCode   = $statusCode;
+        $this->responseBody = $responseBody;
     }
 
     public function getStatusCode(): int
