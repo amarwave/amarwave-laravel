@@ -41,6 +41,7 @@ jobs:
         # Older Laravel versions have known advisories; this lets the tests install them.
         run: |
           composer config audit.block-insecure false
+          composer config --no-plugins allow-plugins.kylekatarnls/update-helper false
           composer update --no-interaction --prefer-dist --no-audit --with "orchestra/testbench:${{ matrix.testbench }}"
 
       - name: Run tests
