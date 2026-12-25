@@ -8,8 +8,8 @@ This package wraps [`amarwave/amarwave-php`](../php) and wires it into the Larav
 
 ## Requirements
 
-- PHP 8.1+
-- Laravel 10, 11, or 12
+- PHP 8.1+ (Laravel 13 needs PHP 8.3+)
+- Laravel 10, 11, 12, or 13
 
 ---
 
